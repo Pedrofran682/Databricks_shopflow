@@ -1,0 +1,79 @@
+bundle:
+  name: shopflow_retail
+
+variables:
+  catalog:
+    description: "Target Unity Catalog catalog name"
+    default: workspace
+  schema:
+    description: "Target Unity Catalog schema name"
+    default: shopflow
+  env_tag:
+    description: "Environment label injected into job parameters"
+    default: dev
+  prd_sp_app_id:
+    description: "Production Service Principal Application ID (override via BUNDLE_VAR_prd_sp_app_id in CI/CD)"
+    default: "12345678-abcd-1234-abcd-123456789abc"
+
+resources:
+  jobs:
+    shopflow_daily_job:
+      name: "[${bundle.target}] shopflow-daily-medallion"
+      parameters:
+        - name: catalog
+          default: ${var.catalog}
+        - name: schema
+          default: ${var.schema}
+        - name: env_tag
+          default: ${var.env_tag}
+      tasks:
+        - task_key: ingest_and_clean
+          notebook_task:
+            notebook_path: ../notebooks/01_ingest_and_clean.py
+        - task_key: run_declarative_pipeline
+          depends_on:
+            - task_key: ingest_and_clean
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.shopflow_declarative_pipeline.id}
+
+  pipelines:
+    shopflow_declarative_pipeline:
+      name: "[${bundle.target}] shopflow-declarative-pipeline"
+      catalog: ${var.catalog}
+      schema: ${var.schema}
+      serverless: true
+      libraries:
+        - file:
+            path: ../pipelines/shopflow_sdp.sql
+
+targets:
+  dev:
+    mode: development
+    default: true
+    variables:
+      catalog: workspace
+      schema: shopflow_dev
+      env_tag: dev
+
+  test:
+    mode: development
+    variables:
+      catalog: shopflow_test
+      schema: shopflow
+      env_tag: test
+
+  prod:
+    mode: production
+    variables:
+      catalog: shopflow_prd
+      schema: gold
+      env_tag: prod
+    run_as:
+      service_principal_name: ${var.prd_sp_app_id}
+    permissions:
+      - service_principal_name: ${var.prd_sp_app_id}
+        level: CAN_MANAGE
+      - group_name: "data_engineers"
+        level: CAN_RUN
+      - group_name: "bi_analysts"
+        level: CAN_VIEW

@@ -29,7 +29,7 @@ resources:
       tasks:
         - task_key: ingest_and_clean
           notebook_task:
-            notebook_path: ../notebooks/01_ingest_and_clean.py
+            notebook_path: ./notebooks/01_ingest_and_clean.ipynb
         - task_key: run_declarative_pipeline
           depends_on:
             - task_key: ingest_and_clean
@@ -43,8 +43,8 @@ resources:
       schema: ${var.schema}
       serverless: true
       libraries:
-        - file:
-            path: ../pipelines/shopflow_sdp.sql
+        - glob:
+            include: ./pipelines/shopflow-sdp-pipeline/transformations/**
 
 targets:
   dev:
